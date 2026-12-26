@@ -17,6 +17,7 @@ namespace NexGen.MediatR.Extensions.Caching.Behaviors;
 public class RequestOutputCacheBehavior<TRequest, TResponse>
     : IPipelineBehavior<TRequest, TResponse> where TRequest : IRequest<TResponse>
 {
+    private static readonly (string[] Tags, int Expiration)? CacheMetadata = GetCacheMetadata();
     private readonly IRequestOutputCache<TRequest, TResponse> _requestOutputCache;
     private readonly RequestOutputCacheDefaults _defaults;
     private readonly IHttpContextAccessor? _httpContextAccessor;
@@ -67,11 +68,7 @@ public class RequestOutputCacheBehavior<TRequest, TResponse>
         if (_requestOutputCache == null)
             return await next(cancellationToken).ConfigureAwait(false);
 
-        var attribute = (RequestOutputCacheAttribute)typeof(TRequest)
-            .GetCustomAttributes(typeof(RequestOutputCacheAttribute), false)
-            .FirstOrDefault()!;
-
-        if (attribute == null)
+        if (CacheMetadata is not { } metadata)
             return await next(cancellationToken).ConfigureAwait(false);
 
         var cachedResult = await _requestOutputCache.GetAsync(request, cancellationToken).ConfigureAwait(false);
@@ -81,15 +78,45 @@ public class RequestOutputCacheBehavior<TRequest, TResponse>
             return cachedResult.Value;
         }
 
-        var result = await next(cancellationToken).ConfigureAwait(false);
+        if (_requestOutputCache is RequestOutputCache<TRequest, TResponse> { SingleFlightEnabled: true } memoryCache)
+        {
+            string key;
+            try { key = RequestOutputCacheHelper.GetCacheKey(request); }
+            catch { return await ExecuteAndCache().ConfigureAwait(false); }
 
-        if (!ShouldCache(request, result))
+            return await MemorySingleFlight.RunAsync(memoryCache.MemoryCache, key, async () =>
+            {
+                var secondCheck = await _requestOutputCache.GetAsync(request, cancellationToken).ConfigureAwait(false);
+                if (secondCheck.IsSuccess)
+                {
+                    TrySetCacheHitResponseHeader();
+                    return secondCheck.Value;
+                }
+                return await ExecuteAndCache().ConfigureAwait(false);
+            }, cancellationToken).ConfigureAwait(false);
+        }
+
+        return await ExecuteAndCache().ConfigureAwait(false);
+
+        async Task<TResponse> ExecuteAndCache()
+        {
+            var result = await next(cancellationToken).ConfigureAwait(false);
+
+            if (!ShouldCache(request, result))
+                return result;
+
+            var tags = (string[])metadata.Tags.Clone();
+            var expiration = ResolveExpiration(metadata.Expiration);
+            await _requestOutputCache.SetAsync(request, result, tags, expiration, cancellationToken).ConfigureAwait(false);
             return result;
+        }
+    }
 
-        var tags = attribute.Tags;
-        var expiration = ResolveExpiration(attribute.ExpirationInSeconds);
-        await _requestOutputCache.SetAsync(request, result, tags, expiration, cancellationToken).ConfigureAwait(false);
-        return result;
+    private static (string[] Tags, int Expiration)? GetCacheMetadata()
+    {
+        var attribute = (RequestOutputCacheAttribute?)typeof(TRequest)
+            .GetCustomAttributes(typeof(RequestOutputCacheAttribute), false).FirstOrDefault();
+        return attribute is null ? null : ((string[])attribute.Tags.Clone(), attribute.ExpirationInSeconds);
     }
 
     private bool ShouldCache(TRequest request, TResponse result)

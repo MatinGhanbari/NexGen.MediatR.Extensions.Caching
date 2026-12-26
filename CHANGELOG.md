@@ -10,17 +10,23 @@ Package versions for **core**, **Redis**, **Garnet**, and **EntityFramework** ar
 
 ## [Unreleased]
 
+## [2.5.0] - 2026-12-26
+
 ### Fixed
 
+- CI: check all four NuGet packages before skipping a version, allowing a partially published release to be retried.
 - Core: `ClearCacheOnStartup()` registers a startup hosted service instead of calling `BuildServiceProvider()` during DI registration (#52).
 
 ### Added
 
+- Memory: opt-in, per-key in-process single-flight on cache misses (#54); disabled by default.
 - CI: publish lockstep NuGet packages to GitHub Packages in addition to nuget.org.
 - Benchmarks: pipeline hit/miss/set, cache-key generation, in-memory container updates, tag-eviction scale, and Memory/Redis/Garnet Get/Set suites, with results in `docs/BENCHMARKS.md`.
 
 ### Changed
 
+- CI: authenticate NuGet.org publishing with OIDC Trusted Publishing (`NuGet/login@v1`) instead of a static `NUGET_API_KEY` secret.
+- Core: cache attribute metadata per closed request behavior and protect tag arrays from mutation (#20).
 - Assets: reorganized under `assets/images/` (`logo/`, `banners/`, `benchmarks/`); README and NuGet package icon updated to match new branding.
 - Benchmarks: replaced the delay-based cached-vs-uncached job with deterministic requests and a trivial handler so measurements reflect library overhead.
 

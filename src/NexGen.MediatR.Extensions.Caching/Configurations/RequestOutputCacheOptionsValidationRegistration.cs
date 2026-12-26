@@ -32,6 +32,7 @@ internal static class RequestOutputCacheOptionsValidationRegistration
             .Configure(config =>
             {
                 config.DefaultExpirationInSeconds = options.DefaultExpirationInSeconds;
+                config.EnableSingleFlight = options.EnableSingleFlight;
             })
             .ValidateOnStart();
 

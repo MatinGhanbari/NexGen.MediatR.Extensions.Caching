@@ -2,6 +2,8 @@ using FluentResults;
 using MediatR;
 using Microsoft.Extensions.Caching.Memory;
 using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Options;
+using NexGen.MediatR.Extensions.Caching.Configurations;
 using NexGen.MediatR.Extensions.Caching.Constants;
 using NexGen.MediatR.Extensions.Caching.Containers;
 using NexGen.MediatR.Extensions.Caching.Contracts;
@@ -17,6 +19,7 @@ namespace NexGen.MediatR.Extensions.Caching;
 public sealed class RequestOutputCache<TRequest, TResponse>
     : IRequestOutputCache<TRequest, TResponse> where TRequest : IRequest<TResponse>
 {
+    private readonly bool _singleFlightEnabled;
     private readonly ILogger<RequestOutputCache<TRequest, TResponse>> _logger;
     private readonly IMemoryCache _memoryCache;
     private readonly IRequestOutputCacheContainer _cacheContainer;
@@ -36,6 +39,21 @@ public sealed class RequestOutputCache<TRequest, TResponse>
         _memoryCache = memoryCache ?? throw new ArgumentNullException(nameof(memoryCache));
         _cacheContainer = cacheContainer ?? throw new ArgumentNullException(nameof(cacheContainer));
     }
+
+    /// <summary>Initializes the memory cache with provider options.</summary>
+    public RequestOutputCache(
+        ILogger<RequestOutputCache<TRequest, TResponse>> logger,
+        IMemoryCache memoryCache,
+        IRequestOutputCacheContainer cacheContainer,
+        IOptions<MemoryRequestOutputCacheOptions> options)
+        : this(logger, memoryCache, cacheContainer)
+    {
+        ArgumentNullException.ThrowIfNull(options);
+        _singleFlightEnabled = options.Value.EnableSingleFlight;
+    }
+
+    internal bool SingleFlightEnabled => _singleFlightEnabled;
+    internal IMemoryCache MemoryCache => _memoryCache;
 
     /// <inheritdoc />
     public async Task<Result<TResponse>> GetAsync(TRequest request, CancellationToken cancellationToken = default)

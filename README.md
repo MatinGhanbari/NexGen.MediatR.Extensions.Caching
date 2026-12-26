@@ -271,6 +271,19 @@ The publishing host evicts locally first, then notifies others. Each host ignore
 
 `UseGarnetCache` mirrors the same options (`EnableDistributedEviction`, `EvictionChannel`, `InstanceName`).
 
+### Memory cache single-flight
+
+Concurrent misses for the same key can be serialized in the memory provider:
+
+```csharp
+services.AddMediatROutputCache(opt =>
+    opt.UseMemoryCache(memory => memory.EnableSingleFlight = true));
+```
+
+This is off by default. Waiting requests recheck the cache; a rejected response or a failed handler is not shared and the next request can retry. Cancellation cancels that wait or handler independently. The coordination applies to the same `IMemoryCache` instance and key in one process. It does not coordinate Redis, Garnet, or multiple processes. Nested requests bypass the gate to avoid deadlocks. Cache keys must include any tenant or identity data that affects the response, as with ordinary caching.
+
+To compare handler work with and without the option, run `dotnet run --project benchmarks/NexGen.MediatR.Extensions.Caching.Benchmark -c Release -- singleflight`. This synthetic measurement uses five cold keys, 32 simultaneous requests per key, and a 20 ms asynchronous handler; elapsed times are environment-dependent.
+
 ### Clear cache on startup
 
 ```csharp

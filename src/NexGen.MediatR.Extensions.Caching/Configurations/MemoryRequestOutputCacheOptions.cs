@@ -10,4 +10,6 @@ public sealed class MemoryRequestOutputCacheOptions
     /// <c>expirationInSeconds</c> on <see cref="Attributes.RequestOutputCacheAttribute"/>.
     /// </summary>
     public int? DefaultExpirationInSeconds { get; set; }
+    /// <summary>Serializes concurrent misses for the same in-memory cache key. Disabled by default.</summary>
+    public bool EnableSingleFlight { get; set; }
 }

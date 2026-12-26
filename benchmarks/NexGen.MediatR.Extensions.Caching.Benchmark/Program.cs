@@ -1,4 +1,4 @@
-﻿using BenchmarkDotNet.Running;
+using BenchmarkDotNet.Running;
 using NexGen.MediatR.Extensions.Caching.Benchmark.Benchmarks.Eviction;
 using NexGen.MediatR.Extensions.Caching.Benchmark.Benchmarks.Micro;
 using NexGen.MediatR.Extensions.Caching.Benchmark.Benchmarks.Pipeline;
@@ -10,6 +10,9 @@ var emptyArgs = Array.Empty<string>();
 
 switch (suite)
 {
+    case "singleflight":
+        await SingleFlightMeasurement.Run();
+        break;
     case "pipeline":
         BenchmarkRunner.Run<CachePipelineBenchmark>(args: emptyArgs);
         break;
@@ -31,7 +34,7 @@ switch (suite)
         RunProviderSuites(emptyArgs);
         break;
     default:
-        Console.Error.WriteLine("Usage: [all|pipeline|micro|eviction|provider]");
+        Console.Error.WriteLine("Usage: [all|singleflight|pipeline|micro|eviction|provider]");
         return 1;
 }
 

@@ -59,6 +59,7 @@ jobs:
     permissions:
       contents: write
       packages: write
+      id-token: write
 
     steps:
       - name: Checkout code
@@ -96,17 +97,18 @@ jobs:
         shell: bash
         run: |
           VERSION="${{ steps.meta.outputs.version }}"
-          PACKAGE_ID="nexgen.mediatr.extensions.caching"
-          URL="https://api.nuget.org/v3-flatcontainer/${PACKAGE_ID}/${VERSION}/${PACKAGE_ID}.${VERSION}.nupkg"
-          STATUS=$(curl -s -o /dev/null -w "%{http_code}" "$URL")
-
-          if [[ "$STATUS" == "200" ]]; then
-            echo "exists=true" >> "$GITHUB_OUTPUT"
-            echo "Version $VERSION is already on nuget.org — skipping nuget.org and GitHub Release."
-          else
-            echo "exists=false" >> "$GITHUB_OUTPUT"
-            echo "Version $VERSION is not on nuget.org — will publish nuget.org and create a GitHub Release."
-          fi
+          VERSION="${VERSION,,}"
+          ALL_EXIST=true
+          for PACKAGE_ID in nexgen.mediatr.extensions.caching{,.redis,.garnet,.entityframework}; do
+            URL="https://api.nuget.org/v3-flatcontainer/${PACKAGE_ID}/${VERSION}/${PACKAGE_ID}.${VERSION}.nupkg"
+            STATUS=$(curl --silent --show-error --retry 3 -o /dev/null -w "%{http_code}" "$URL")
+            case "$STATUS" in
+              200) echo "$PACKAGE_ID $VERSION already exists." ;;
+              404) echo "$PACKAGE_ID $VERSION is missing."; ALL_EXIST=false ;;
+              *) echo "::error::NuGet availability check failed for $PACKAGE_ID: HTTP $STATUS"; exit 1 ;;
+            esac
+          done
+          echo "exists=$ALL_EXIST" >> "$GITHUB_OUTPUT"
 
       - name: Setup .NET
         uses: actions/setup-dotnet@v4
@@ -116,14 +118,21 @@ jobs:
         env:
           NUGET_AUTH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
+      - name: NuGet login (OIDC Trusted Publishing)
+        id: login
+        if: steps.check.outputs.exists != 'true'
+        uses: NuGet/login@v1
+        with:
+          user: MatinGhanbari
+
       - name: Push packages to NuGet.org
         if: steps.check.outputs.exists != 'true'
         env:
-          NUGET_API_KEY: ${{ secrets.NUGET_API_KEY }}
+          NUGET_API_KEY: ${{ steps.login.outputs.NUGET_API_KEY }}
         shell: bash
         run: |
           if [[ -z "$NUGET_API_KEY" ]]; then
-            echo "::error::Secret NUGET_API_KEY is not set. Add a NuGet.org API key under Settings → Secrets and variables → Actions."
+            echo "::error::NuGet Trusted Publishing login did not return NUGET_API_KEY. Verify the nuget.org Trusted Publishing policy for this repository and ci.yml."
             exit 1
           fi
 
